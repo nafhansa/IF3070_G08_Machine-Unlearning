@@ -152,3 +152,55 @@ def plot_tree(tree, top_n: int = 15, path=None, figsize=(18, 9)):
     if path:
         fig.savefig(path, dpi=150)
     return fig
+
+
+# ---------------------------------------------------------------------- #
+# Bonus Logistic Regression: video kontur
+# ---------------------------------------------------------------------- #
+def make_logreg_contour_video(model, x, y, path, n_frames: int = 120, fps: int = 20, grid: int = 120):
+    """
+    Buat video (mp4 jika ffmpeg tersedia, kalau tidak gif) berisi:
+    - kontur fungsi log-loss J(theta0, theta1) untuk model 1 fitur (y_hat = theta0 + theta1 * x)
+    - lintasan parameter (theta0, theta1) yang dicatat selama training (model.history_)
+    `model` harus dilatih dengan record_history=True pada data 1 fitur (x, y).
+    """
+    from matplotlib import animation
+
+    H = np.array(model.history_)
+    t0, t1 = H[:, 0], H[:, 1]
+    pad0, pad1 = (t0.max() - t0.min()) * 0.4 + 0.5, (t1.max() - t1.min()) * 0.4 + 0.5
+    g0 = np.linspace(t0.min() - pad0, t0.max() + pad0, grid)
+    g1 = np.linspace(t1.min() - pad1, t1.max() + pad1, grid)
+    A, B = np.meshgrid(g0, g1)
+    Z = np.zeros_like(A)
+    xv, yv = np.asarray(x, float).ravel(), np.asarray(y, float).ravel()
+    for i in range(grid):
+        z = A[i][:, None] + B[i][:, None] * xv[None, :]
+        p = np.clip(1 / (1 + np.exp(-z)), 1e-12, 1 - 1e-12)
+        Z[i] = -(yv * np.log(p) + (1 - yv) * np.log(1 - p)).mean(1)
+    fig, ax = plt.subplots(figsize=(7, 6))
+    cs = ax.contour(A, B, Z, levels=30, cmap="viridis")
+    ax.clabel(cs, inline=True, fontsize=7, fmt="%.2f")
+    ax.set_xlabel(r"$\theta_0$ (bias)")
+    ax.set_ylabel(r"$\theta_1$")
+    (line,) = ax.plot([], [], "r.-", lw=1.5, ms=3)
+    title = ax.set_title("")
+    steps = np.unique(np.linspace(0, len(H) - 1, n_frames).astype(int))
+
+    def update(k):
+        s = steps[k]
+        line.set_data(t0[: s + 1], t1[: s + 1])
+        p = np.clip(1 / (1 + np.exp(-(t0[s] + t1[s] * xv))), 1e-12, 1 - 1e-12)
+        loss = -(yv * np.log(p) + (1 - yv) * np.log(1 - p)).mean()
+        title.set_text(f"Lintasan gradient descent - update ke-{s}, log-loss={loss:.4f}")
+        return line, title
+
+    anim = animation.FuncAnimation(fig, update, frames=len(steps), blit=False)
+    path = Path(path)
+    try:
+        anim.save(path, writer=animation.FFMpegWriter(fps=fps))
+    except Exception:
+        path = path.with_suffix(".gif")
+        anim.save(path, writer=animation.PillowWriter(fps=fps))
+    plt.close(fig)
+    return path
