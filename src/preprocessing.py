@@ -3,6 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from scipy.special import ndtri  
+from .models import KNNClassifier, LinearRegression
 
 # ====================================================================== #
 # 1. Transformer dasar
@@ -193,6 +194,184 @@ class PhishingPreprocessor:
             Xi = pd.DataFrame(self.imputer_.transform(X.to_numpy()), columns=self.columns_)
             return self.final_scaler_.transform(self._linear_matrix(X, Xi))
         raise ValueError(f"mode tidak dikenal: {self.mode}")
+
+    def fit_transform(self, df):
+        return self.fit(df).transform(df)
+
+
+class SoftmaxClassifier:
+    """
+    Logistic regression multikelas (softmax / multinomial) from scratch, dipakai HANYA sebagai alat
+    preprocessing untuk menebak posisi_utama yang hilang (12 kelas).
+    Logistic regression di slide adalah kasus biner; softmax adalah perluasannya:
+        P(kelas=c | x) = exp(w_c^T x) / sum_k exp(w_k^T x)
+    Dilatih dengan gradient descent (Adam) pada cross-entropy + L2.
+    Referensi: C. M. Bishop, "Pattern Recognition and Machine Learning", Springer 2006, bab 4.3.4.
+    """
+
+    def __init__(self, alpha: float = 1e-4, lr: float = 0.05, epochs: int = 500):
+        self.alpha, self.lr, self.epochs = alpha, lr, epochs
+
+    def fit(self, X, y):
+        from .models.optimizers import Optimizer
+        X = np.asarray(X, float)
+        self.classes_, yi = np.unique(y, return_inverse=True)
+        n, d = X.shape
+        K = len(self.classes_)
+        Y = np.eye(K)[yi]
+        W = np.zeros((d + 1, K))
+        opt = Optimizer("adam", lr=self.lr)
+        Xb = np.hstack([np.ones((n, 1)), X])
+        for _ in range(self.epochs):
+            P = self._softmax(Xb @ W)
+            grad = Xb.T @ (P - Y) / n
+            grad[1:] += self.alpha * W[1:]          # bias tidak diregularisasi
+            W = opt.step(W, grad)
+        self.W_ = W
+        return self
+
+    @staticmethod
+    def _softmax(Z):
+        Z = Z - Z.max(1, keepdims=True)
+        E = np.exp(Z)
+        return E / E.sum(1, keepdims=True)
+
+    def predict_proba(self, X):
+        X = np.asarray(X, float)
+        return self._softmax(np.hstack([np.ones((len(X), 1)), X]) @ self.W_)
+
+    def predict(self, X):
+        return self.classes_[np.argmax(self.predict_proba(X), 1)]
+
+
+MONEY_COLS = ["nilai_pasar", "gaji", "klausul_pelepasan"]
+
+
+PROFILE_COLS = ["potensi", "nilai_pasar", "gaji", "usia", "tinggi_cm", "berat_kg", "level_liga", "kaki_lemah",
+                "gerakan_skill", "reputasi_internasional", "klausul_pelepasan"]
+
+
+CAT_COLS = ["posisi_utama", "kaki_dominan", "tipe_badan"]
+
+
+class PlayerPreprocessor:
+    """
+    Langkah (semua di-fit dari data latih):
+    1. Data errors : level_liga diberi noise (1.0145, 3.0096, ...) -> dibulatkan ke integer terdekat.
+    2. Transformasi: kolom uang sangat condong -> log(1 + x).
+    3. Missing numerik: imputasi berbasis prediksi (slide Materi08 hal. 73, cara no. 6) memakai
+       LinearRegression from scratch (normal equation) dari kolom-kolom yang selalu lengkap.
+       Contoh: kiper_refleks hilang ditebak dari atribut kiper lain (R^2 ~ 0.96).
+    4. Missing posisi_utama: ditebak dari atribut teknis. position_model='knn' (KNN from scratch dari slide
+       Materi09, peluang = proporsi suara tetangga) atau 'softmax' (default; di luar slide: logistic
+       regression multikelas). Dipilih lewat CV: KNN RMSE 0.4376 vs softmax 0.4248. soft_position=True: kolom posisi diisi PELUANG tiap posisi
+       (mis. 0.6 Bek Kiri, 0.4 Bek Kanan) agar tebakan yang ragu tidak "mengunci" satu formula.
+    5. Encoding: one-hot posisi, kaki_dominan, tipe_badan (NaN jadi kategori "Tidak diketahui").
+    6. Attribute construction: interaksi (atribut teknis x posisi). Rating dihitung dengan bobot
+       atribut yang berbeda per posisi (kiper dinilai dari atribut kiper, penyerang dari penyelesaian,
+       dst.), sehingga model linear butuh fitur "atribut khusus posisi tertentu".
+    7. Standarisasi semua fitur (spek poin 5c).
+    """
+
+    def __init__(self, interactions: bool = True, interaction_cols: str = "attributes", soft_position: bool = True,
+                 impute_numeric: str = "regression", position_model: str = "softmax", position_k: int = 25,
+                 position_epochs: int = 500):
+        self.interactions = interactions
+        self.interaction_cols = interaction_cols
+        self.soft_position = soft_position
+        self.impute_numeric = impute_numeric
+        self.position_model = position_model
+        self.position_k = position_k
+        self.position_epochs = position_epochs
+
+    def _clean(self, df):
+        df = df.copy()
+        df["level_liga"] = df["level_liga"].round()
+        for c in MONEY_COLS:
+            df[c] = np.log1p(df[c])
+        return df
+
+    def fit(self, df: pd.DataFrame):
+        df = self._clean(df)
+        self.numeric_ = [c for c in df.columns if c not in ["id", "target"] + CAT_COLS]
+        self.attributes_ = [c for c in self.numeric_ if c not in PROFILE_COLS]
+        self.missing_numeric_ = [c for c in self.numeric_ if df[c].isna().any()]
+        self.complete_numeric_ = [c for c in self.numeric_ if c not in self.missing_numeric_]
+        # --- 3. imputasi numerik
+        self.median_ = df[self.numeric_].median()
+        self.imputers_ = {}
+        if self.impute_numeric == "regression":
+            base = df[self.complete_numeric_].to_numpy(float)
+            self.base_scaler_ = StandardScaler().fit(base)
+            Zb = self.base_scaler_.transform(base)
+            for c in self.missing_numeric_:
+                known = df[c].notna().to_numpy()
+                self.imputers_[c] = LinearRegression(solver="normal").fit(Zb[known], df.loc[known, c].to_numpy())
+        df = self._impute_numeric(df)
+        # --- 4. model penebak posisi (softmax regression)
+        self.positions_ = sorted(df["posisi_utama"].dropna().unique())
+        known = df["posisi_utama"].notna().to_numpy()
+        self.pos_scaler_ = StandardScaler().fit(df.loc[known, self.attributes_].to_numpy(float))
+        Zp = self.pos_scaler_.transform(df.loc[known, self.attributes_].to_numpy(float))
+        if self.position_model == "knn":
+            self.pos_model_ = KNNClassifier(k=self.position_k, metric="euclidean", weights="distance")
+        else:
+            self.pos_model_ = SoftmaxClassifier(epochs=self.position_epochs)
+        self.pos_model_.fit(Zp, df.loc[known, "posisi_utama"].to_numpy())
+        # --- 5. kategori untuk one-hot
+        self.body_types_ = sorted(df["tipe_badan"].dropna().unique()) + ["Tidak diketahui"]
+        Z = self._matrix(df)
+        self.scaler_ = StandardScaler().fit(Z)
+        return self
+
+    def _impute_numeric(self, df):
+        df = df.copy()
+        if self.impute_numeric == "regression":
+            Zb = self.base_scaler_.transform(df[self.complete_numeric_].to_numpy(float))
+            for c, m in self.imputers_.items():
+                miss = df[c].isna().to_numpy()
+                if miss.any():
+                    df.loc[miss, c] = m.predict(Zb[miss])
+        df[self.numeric_] = df[self.numeric_].fillna(self.median_)
+        return df
+
+    def position_proba(self, df) -> np.ndarray:
+        """Peluang tiap posisi. Baris dengan posisi diketahui -> one-hot pasti."""
+        P = np.zeros((len(df), len(self.positions_)))
+        unknown = df["posisi_utama"].isna().to_numpy()
+        if unknown.any():
+            Z = self.pos_scaler_.transform(df.loc[unknown, self.attributes_].to_numpy(float))
+            Pu = self.pos_model_.predict_proba(Z)     # urutan kolom = self.positions_ (sama-sama terurut)
+            if not self.soft_position:
+                Pu = one_hot(np.argmax(Pu, 1), list(range(len(self.positions_))))
+            P[unknown] = Pu
+        known = df["posisi_utama"].notna().to_numpy()
+        P[known] = one_hot(df.loc[known, "posisi_utama"].to_numpy(), self.positions_)
+        return P
+
+    def _matrix(self, df) -> np.ndarray:
+        names = list(self.numeric_)
+        blocks = [df[self.numeric_].to_numpy(float)]
+        P = self.position_proba(df)
+        blocks.append(P)
+        names += [f"posisi={p}" for p in self.positions_]
+        blocks.append((df["kaki_dominan"] == "Kiri").to_numpy(float)[:, None])
+        names.append("kaki_kiri")
+        body = df["tipe_badan"].fillna("Tidak diketahui").to_numpy()
+        blocks.append(one_hot(body, self.body_types_))
+        names += [f"badan={b}" for b in self.body_types_]
+        if self.interactions:
+            cols = self.attributes_ if self.interaction_cols == "attributes" else self.numeric_
+            A = df[cols].to_numpy(float)
+            for k, p in enumerate(self.positions_):
+                blocks.append(A * P[:, [k]])
+                names += [f"{c}*{p}" for c in cols]
+        self.feature_names_ = names
+        return np.hstack(blocks)
+
+    def transform(self, df: pd.DataFrame) -> np.ndarray:
+        df = self._impute_numeric(self._clean(df))
+        return self.scaler_.transform(self._matrix(df))
 
     def fit_transform(self, df):
         return self.fit(df).transform(df)

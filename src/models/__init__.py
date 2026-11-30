@@ -16,3 +16,6 @@ __all__ += ["LogisticRegression", "Optimizer"]
 
 from .knn import KNNClassifier, KNNRegressor
 __all__ += ["KNNClassifier", "KNNRegressor"]
+
+from .linear_regression import LinearRegression
+__all__ += ["LinearRegression"]
