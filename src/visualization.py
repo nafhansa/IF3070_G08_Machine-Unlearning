@@ -204,3 +204,37 @@ def make_logreg_contour_video(model, x, y, path, n_frames: int = 120, fps: int =
         anim.save(path, writer=animation.PillowWriter(fps=fps))
     plt.close(fig)
     return path
+
+
+# ---------------------------------------------------------------------- #
+# Regresi
+# ---------------------------------------------------------------------- #
+def plot_pred_vs_actual(y_true, preds: dict, path=None):
+    """preds: {'nama model': prediksi}. Garis merah = prediksi sempurna."""
+    fig, axes = plt.subplots(1, len(preds), figsize=(5 * len(preds), 4.5), squeeze=False)
+    lo, hi = np.min(y_true) - 1, np.max(y_true) + 1
+    for ax, (name, p) in zip(axes[0], preds.items()):
+        ax.scatter(y_true, p, s=4, alpha=0.4)
+        ax.plot([lo, hi], [lo, hi], "r--", lw=1)
+        ax.set_title(name)
+        ax.set_xlabel("rating asli")
+        ax.set_ylabel("prediksi")
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=130)
+    return fig
+
+
+def plot_residuals(y_true, preds: dict, path=None):
+    """Residual (asli - prediksi) terhadap prediksi; pola acak di sekitar 0 = model sudah pas."""
+    fig, axes = plt.subplots(1, len(preds), figsize=(5 * len(preds), 4.5), squeeze=False)
+    for ax, (name, p) in zip(axes[0], preds.items()):
+        ax.scatter(p, np.asarray(y_true) - p, s=4, alpha=0.4)
+        ax.axhline(0, color="r", ls="--", lw=1)
+        ax.set_title(name)
+        ax.set_xlabel("prediksi")
+        ax.set_ylabel("residual")
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=130)
+    return fig
