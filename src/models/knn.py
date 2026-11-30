@@ -1,0 +1,103 @@
+from __future__ import annotations
+import numpy as np
+from .base import BaseModel
+
+class _KNNBase(BaseModel):
+    def __init__(self, k: int = 5, metric: str = "euclidean", p: float = 2, weights: str = "uniform", feature_weighting: str | None = None, weighting_power: float = 0.5, batch_size: int = 256):
+        self.k = k # number of nearest neighbors
+        self.metric = metric # distance metric
+        self.p = p
+        self.weights = weights # weight scheme for neighbors
+        self.feature_weighting = feature_weighting # feature weighting method
+        self.weighting_power = weighting_power 
+        self.batch_size = batch_size # number of query rows to count distances at once
+
+    # -------------------------------------------------------------- #
+    @staticmethod
+    def _univariate_auc(x: np.ndarray, y01: np.ndarray) -> float: # count AUC for a single feature 
+        order = np.argsort(x, kind="mergesort")
+        xs = x[order] # the sorted values of x
+        ranks = np.empty(len(x))
+        _, start, counts = np.unique(xs, return_index=True, return_counts=True) # var to count ranks of tied values
+        avg = start + (counts - 1) / 2.0 + 1.0
+        ranks[order] = np.repeat(avg, counts)
+        n_pos = y01.sum()
+        n_neg = len(y01) - n_pos
+        return float((ranks[y01 == 1].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+
+    def fit(self, X, y): 
+        X = np.asarray(X, dtype=np.float64)
+        if np.isnan(X).any(): # stop if there are NaN values in the input data
+            raise ValueError("KNN tidak menerima NaN. Lakukan pengisian nilai terlebih dahulu.")
+        y = np.asarray(y)
+        self.feature_weights_ = np.ones(X.shape[1]) # initialize feature weights to a total of 1 for each feature
+        if self.feature_weighting == "auc":
+            classes = np.unique(y)
+            if len(classes) != 2:
+                raise ValueError("feature_weighting = 'auc' hanya untuk klasifikasi biner")
+            y01 = (y == classes[1]).astype(int)
+            aucs = np.full(X.shape[1], 0.5)
+            for j in range(X.shape[1]):
+                column = X[:, j]
+                if column.std() > 0:
+                    aucs[j] = self._univariate_auc(column, y01)
+            self.feature_weights_ = np.abs(2 * aucs - 1) ** self.weighting_power # turn auc into a weight
+        self.X_train_ = X * self.feature_weights_
+        self.y_train_ = y
+        return self
+
+    def _pairwise_distance(self, Xq: np.ndarray) -> np.ndarray:
+        Xt = self.X_train_
+        if self.metric == "euclidean": # euclidean uses ||a-b||^2 = ||a||^2 + ||b||^2 - 2 a.b 
+            sq = (Xq ** 2).sum(1)[:, None] + (Xt ** 2).sum(1)[None, :] - 2 * Xq @ Xt.T
+            return np.sqrt(np.maximum(sq, 0.0))
+        p = 1.0 if self.metric == "manhattan" else float(self.p)
+        dist = np.zeros((Xq.shape[0], Xt.shape[0]))
+        for j in range(Xt.shape[1]):  # compute distance feature by feature
+            diff = np.abs(Xq[:, j][:, None] - Xt[:, j][None, :])
+            dist += diff if p == 1.0 else diff ** p
+        return dist if p == 1.0 else dist ** (1.0 / p)
+
+    def kneighbors(self, X): # return (distances, indices) of k nearest neighbors for each row in X
+        X = np.asarray(X, dtype=np.float64) * self.feature_weights_ # apply feature weights to the query data
+        k = min(self.k, len(self.X_train_)) # limit k to the number of training samples
+        all_d, all_i = [], []
+        for start in range(0, len(X), self.batch_size):
+            D = self._pairwise_distance(X[start : start + self.batch_size])
+            idx = np.argpartition(D, k - 1, axis=1)[:, :k]
+            d = np.take_along_axis(D, idx, axis=1)
+            order = np.argsort(d, axis=1, kind="mergesort") 
+            all_i.append(np.take_along_axis(idx, order, axis=1))
+            all_d.append(np.take_along_axis(d, order, axis=1))
+        return np.vstack(all_d), np.vstack(all_i)
+
+    def _neighbor_weights(self, dist: np.ndarray) -> np.ndarray: # return weights for each neighbor based on distance
+        if self.weights == "uniform":
+            return np.ones_like(dist)
+        return 1.0 / np.maximum(dist, 1e-12) # avoid division by zero for zero distances
+
+class KNNClassifier(_KNNBase): # KNN for classification: prediction = majority vote (weighted) of k neighbors
+
+    def fit(self, X, y):
+        super().fit(X, y) # process the training data and compute feature weights if needed
+        self.classes_, self.y_encoded_ = np.unique(self.y_train_, return_inverse=True) # encode the class labels as integers for easier processing
+        return self
+
+    def predict_proba(self, X) -> np.ndarray:
+        dist, idx = self.kneighbors(X)
+        w = self._neighbor_weights(dist)
+        labels = self.y_encoded_[idx]
+        proba = np.zeros((len(idx), len(self.classes_)))
+        for c in range(len(self.classes_)):
+            proba[:, c] = (w * (labels == c)).sum(1)
+        return proba / proba.sum(1, keepdims=True)
+
+    def predict(self, X) -> np.ndarray:
+        return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
+
+class KNNRegressor(_KNNBase): # KNN for regression: prediction = weighted average of k neighbors' targets
+
+    def predict(self, X) -> np.ndarray:
+        dist, idx = self.kneighbors(X)
+        w = self._neighbor_weights(dist)
+        return (w * self.y_train_[idx].astype(float)).sum(1) / w.sum(1)
