@@ -9,3 +9,7 @@ __all__ = [
     "C45DecisionTree",
     "NaiveBayes",
 ]
+
+from .logistic_regression import LogisticRegression
+from .optimizers import Optimizer
+__all__ += ["LogisticRegression", "Optimizer"]
