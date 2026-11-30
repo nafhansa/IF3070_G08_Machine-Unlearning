@@ -13,3 +13,6 @@ __all__ = [
 from .logistic_regression import LogisticRegression
 from .optimizers import Optimizer
 __all__ += ["LogisticRegression", "Optimizer"]
+
+from .knn import KNNClassifier, KNNRegressor
+__all__ += ["KNNClassifier", "KNNRegressor"]
