@@ -27,28 +27,16 @@ Bonus yang sudah diimplementasikan:
 
 ```
 src/            source code
-  models/         model from scratch: knn, decision_tree (C4.5), logistic_regression,
+  tubes2_klasifikasi.ipynb, tubes2_regresi.ipynb   <- notebook utama, memuat implementasi lengkap
+  models/         model per modul: knn, decision_tree (C4.5), logistic_regression,
                   naive_bayes, linear_regression, optimizers, base (save/load)
   preprocessing.py, metrics.py, visualization.py
-  tubes2_klasifikasi.ipynb, tubes2_regresi.ipynb   <- notebook utama (template asisten)
 data/           dataset Kaggle (klasifikasi/, regresi/)
 output/         hasil run: submissions/*.csv, models/*.pkl, figures/
-docs/           laporan PDF + diagram alur kerja
+docs/           laporan PDF
 tests/          uji kebenaran model (vs contoh slide & sklearn)
-tools/          skrip bantu (run_all.sh, generator notebook, diagram)
-instruction/    spek (md + pdf), deskripsi Kaggle, template notebook asisten,
-                materi_kelas/ (slide 08-12), transkrip_video/, transkrip_dtl/
+tools/          run_all.sh (menjalankan kedua notebook)
 ```
-
-### Peta dokumen: mulai dari mana?
-
-| Urutan | File | Isi | Wajib? |
-| --- | --- | --- | --- |
-| 1 | [README.md](README.md) | Gambaran singkat (ini) | Wajib |
-| 2 | [CONSTRAINT.md](CONSTRAINT.md) | Aturan yang tidak boleh dilanggar | Wajib |
-| 3 | [CHECKLIST.md](CHECKLIST.md) | Tugasmu, pembagian kerja, timeline, eksplorasi | Wajib |
-| 4 | [PANDUAN.md](PANDUAN.md) | Arsitektur kode, keputusan desain, setup, Git, submisi, laporan | Rujukan |
-| 5 | [MATERI.md](MATERI.md) | Ringkasan teori kuliah; baca bagian yang terkait tugasmu | Rujukan |
 
 ## Setup & menjalankan
 
@@ -59,7 +47,7 @@ python3.12 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-python tests/test_models.py        # uji kebenaran model -> "Semua 14 test lulus."
+python tests/test_models.py        # uji kebenaran model -> "Semua 16 test lulus."
 bash tools/run_all.sh              # jalankan kedua notebook dari awal + cetak MD5 submisi (±7 menit)
 ```
 
@@ -71,26 +59,24 @@ Seed tetap (42), KNN/C4.5 deterministik, dan Linear Regression final memakai ful
 | File                                            | MD5                                |
 | ----------------------------------------------- | ---------------------------------- |
 | `output/submissions/submission_klasifikasi.csv` | `0d3f22aca92688997b3b6e3219e1e6eb` |
-| `output/submissions/submission_regresi.csv`     | `508cf5adb222366bffd29a9af17ad3de` |
+| `output/submissions/submission_regresi.csv`     | `a36e9c9a2a421952a36ae187dacb4a1c` |
 
 ### Riwayat submisi Kaggle
 
 | Tanggal             | Task        | File (MD5)  | CV          | Public LB | Final? |
 | ------------------- | ----------- | ----------- | ----------- | --------- | ------ |
 | *(isi saat submit)* | Klasifikasi | `0d3f22ac…` | AUC 0.9876  |           |        |
-| *(isi saat submit)* | Regresi     | `508cf5ad…` | RMSE 0.4248 |           |        |
+| *(isi saat submit)* | Regresi     | `a36e9c9a…` | RMSE 0.4248 |           |        |
 
 ## Pembagian tugas
 
-| Nama           | NIM      | Tugas                                                                                                        |
-| -------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| M. Faris Daffa | 18224025 | Leader; DTL C4.5 from scratch + pruning; bonus visualisasi pohon; baseline & integrasi; submisi Kaggle final |
-| *(isi)*        |          | Anggota A: Logistic Regression (L1/L2/Elastic Net); bonus video kontur, optimizer, cost-sensitive            |
-| *(isi)*        |          | Anggota B: KNN; Data Understanding & Preparation klasifikasi; notebook klasifikasi                           |
-| *(isi)*        |          | Anggota C: Naive Bayes; metrik & utilitas; bonus graf NB; laporan & README                                   |
-| *(isi)*        |          | Anggota D: Linear Regression; Data Understanding & Preparation regresi; notebook regresi                     |
-
-Anggota: 18224009, 18224016, 18224025, 18224027, 18224096. Rincian ada di [CHECKLIST.md](CHECKLIST.md).
+| Nama                | NIM      | Tugas                                                                                       |
+| ------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| Keisha Daffa Aryani | 18224009 | Naive Bayes; metrik & utilitas; bonus graf NB; unit test; laporan & README                  |
+| Abel Gani           | 18224016 | KNN; Data Understanding & Preparation klasifikasi; notebook klasifikasi                     |
+| M. Faris Daffa      | 18224025 | Leader; DTL C4.5 from scratch + pruning; bonus visualisasi pohon; integrasi; submisi Kaggle |
+| Nafhan Shafy Aulia  | 18224027 | Linear Regression; Data Understanding & Preparation regresi; notebook regresi               |
+| Azfar Arafi Shofyan | 18224096 | Logistic Regression (L1/L2/Elastic Net); bonus video kontur, optimizer, cost-sensitive      |
 
 ## Referensi utama
-Slide kuliah IF3070 (Materi 08–12), video IF3270 DTL (N. U. Maulidevi), video modul Logistic Regression/Bayes/Perceptron (M. L. Khodra). Referensi luar dicantumkan di komentar kode dan di [MATERI.md](MATERI.md) §14.
+Slide kuliah IF3070 (Materi 08–12), video IF3270 DTL (N. U. Maulidevi), video modul Logistic Regression/Bayes/Perceptron (M. L. Khodra). Referensi luar dicantumkan di komentar kode dan di laporan.

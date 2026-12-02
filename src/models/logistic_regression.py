@@ -1,7 +1,7 @@
 """
 Logistic Regression from scratch (NumPy) dengan regularisasi L1, L2, dan Elastic Net.
 
-Acuan materi (Slide Materi11 hal. 16-31; video Logistic Regression 1 & 2, Masayu/Khodra):
+Acuan materi (Slide Materi11 hal. 16-31)
 - Model: y_hat = b^T x adalah log-odds peluang sukses; p = sigmoid(y_hat) = 1 / (1 + e^(-y_hat)).
 - Keputusan: kelas 1 jika p >= 0.5 (threshold bisa diubah untuk cost-sensitive).
 - Training: Maximum Likelihood Estimator. Slide memakai stochastic gradient ASCENT pada
@@ -11,7 +11,7 @@ Acuan materi (Slide Materi11 hal. 16-31; video Logistic Regression 1 & 2, Masayu
       dJ/db = X^T (p - y) / n  -> arah update sama persis dengan slide, hanya tandanya dibalik.
   batch_size=1 -> stochastic (seperti slide), batch_size=None -> batch, lainnya -> mini-batch.
 
-Regularisasi (spek poin 2a). Bias (b_0) TIDAK ikut diregularisasi.
+Regularisasi. Bias (b_0) TIDAK ikut diregularisasi.
 - L2  : + alpha/2 * ||w||^2          -> gradien tambahan alpha * w
 - L1  : + alpha * ||w||_1            -> subgradien alpha * sign(w)
 - Elastic Net: + alpha * [ l1_ratio * ||w||_1 + (1 - l1_ratio)/2 * ||w||^2 ]
@@ -76,7 +76,6 @@ class LogisticRegression(BaseModel):
         self.record_history = record_history
         self.verbose = verbose
 
-    # -------------------------------------------------------------- #
     def _reg_strengths(self):
         """Kembalikan (koefisien L1, koefisien L2) sesuai jenis penalty."""
         if self.penalty is None or self.alpha == 0:

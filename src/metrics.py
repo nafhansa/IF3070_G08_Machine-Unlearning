@@ -2,7 +2,7 @@
 import numpy as np
 
 
-# Nilai acuan pada instruction/desc regresi.md.
+# Nilai acuan pada instruction kaggle
 RMSE_BASELINE = 6.9676
 
 
@@ -47,7 +47,7 @@ def f1(y_true, y_pred):
 
 def roc_auc(y_true, y_score):
     # AUC = peluang skor kelas 1 lebih tinggi daripada kelas 0.
-    # Ranking dengan skor seri dihitung setengah (Mann-Whitney U.
+    # Ranking dengan skor seri dihitung setengah (Mann-Whitney U)
     y_true = np.asarray(y_true)
     y_score = np.asarray(y_score, dtype=float)
     if len(y_true) != len(y_score):
@@ -123,7 +123,7 @@ def regression_report(y_true, y_pred):
     return {"mae": mae(y_true, y_pred), "rmse": rmse(y_true, y_pred), "r2": r2(y_true, y_pred)}
 
 
-# Rumus skor compiled dari instruction/desc regresi.md
+# Rumus skor compiled dari kaggle
 def auc_norm(auc):
     return float(np.clip((auc - 0.5) / 0.5, 0, 1))
 

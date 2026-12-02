@@ -96,9 +96,7 @@ def plot_naive_bayes_graph(
     return fig
 
 
-# ---------------------------------------------------------------------- #
 # Bonus DTL
-# ---------------------------------------------------------------------- #
 def plot_tree(tree, top_n: int = 15, path=None, figsize=(18, 9)):
     """
     Gambar pohon C4.5. Hanya `top_n` simpul pertama (urutan BFS dari akar) yang digambar;
@@ -154,9 +152,7 @@ def plot_tree(tree, top_n: int = 15, path=None, figsize=(18, 9)):
     return fig
 
 
-# ---------------------------------------------------------------------- #
 # Bonus Logistic Regression: video kontur
-# ---------------------------------------------------------------------- #
 def make_logreg_contour_video(model, x, y, path, n_frames: int = 120, fps: int = 20, grid: int = 120):
     """
     Buat video (mp4 jika ffmpeg tersedia, kalau tidak gif) berisi:
@@ -206,9 +202,7 @@ def make_logreg_contour_video(model, x, y, path, n_frames: int = 120, fps: int =
     return path
 
 
-# ---------------------------------------------------------------------- #
 # Regresi
-# ---------------------------------------------------------------------- #
 def plot_pred_vs_actual(y_true, preds: dict, path=None):
     """preds: {'nama model': prediksi}. Garis merah = prediksi sempurna."""
     fig, axes = plt.subplots(1, len(preds), figsize=(5 * len(preds), 4.5), squeeze=False)
