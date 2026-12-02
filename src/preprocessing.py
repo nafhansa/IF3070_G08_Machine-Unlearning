@@ -49,6 +49,7 @@ class MinMaxScaler: # normalize min-max in form of [0, 1]: x' = (x - min) / (max
         return (np.asarray(X, float) - self.min_) / self.range_
 
 
+# https://scikit-learn.org/stable/modules/preprocessing.html#quantile-transformer
 class QuantileScaler: # change each feature into its quantile rank (0..1), optionally mapped to normal distribution
 
     def __init__(self, n_quantiles: int = 1000, output: str = "uniform"):
@@ -270,7 +271,7 @@ class PlayerPreprocessor:
     6. Attribute construction: interaksi (atribut teknis x posisi). Rating dihitung dengan bobot
        atribut yang berbeda per posisi (kiper dinilai dari atribut kiper, penyerang dari penyelesaian,
        dst.), sehingga model linear butuh fitur "atribut khusus posisi tertentu".
-    7. Standarisasi semua fitur (spek poin 5c).
+    7. Standarisasi semua fitur
     """
 
     def __init__(self, interactions: bool = True, interaction_cols: str = "attributes", soft_position: bool = True,
@@ -297,7 +298,7 @@ class PlayerPreprocessor:
         self.attributes_ = [c for c in self.numeric_ if c not in PROFILE_COLS]
         self.missing_numeric_ = [c for c in self.numeric_ if df[c].isna().any()]
         self.complete_numeric_ = [c for c in self.numeric_ if c not in self.missing_numeric_]
-        # --- 3. imputasi numerik
+        # 3. imputasi numerik
         self.median_ = df[self.numeric_].median()
         self.imputers_ = {}
         if self.impute_numeric == "regression":
@@ -308,7 +309,7 @@ class PlayerPreprocessor:
                 known = df[c].notna().to_numpy()
                 self.imputers_[c] = LinearRegression(solver="normal").fit(Zb[known], df.loc[known, c].to_numpy())
         df = self._impute_numeric(df)
-        # --- 4. model penebak posisi (softmax regression)
+        # 4. model penebak posisi (softmax regression)
         self.positions_ = sorted(df["posisi_utama"].dropna().unique())
         known = df["posisi_utama"].notna().to_numpy()
         self.pos_scaler_ = StandardScaler().fit(df.loc[known, self.attributes_].to_numpy(float))
@@ -318,7 +319,7 @@ class PlayerPreprocessor:
         else:
             self.pos_model_ = SoftmaxClassifier(epochs=self.position_epochs)
         self.pos_model_.fit(Zp, df.loc[known, "posisi_utama"].to_numpy())
-        # --- 5. kategori untuk one-hot
+        # 5. kategori untuk one-hot
         self.body_types_ = sorted(df["tipe_badan"].dropna().unique()) + ["Tidak diketahui"]
         Z = self._matrix(df)
         self.scaler_ = StandardScaler().fit(Z)

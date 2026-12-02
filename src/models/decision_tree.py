@@ -116,10 +116,8 @@ class C45DecisionTree(BaseModel):
         self.max_categories = max_categories
         self.use_average_gain_heuristic = use_average_gain_heuristic
 
-    # ================================================================== #
     # Encoding input: kolom numerik -> float (NaN = hilang),
     # kolom kategorikal -> kode integer (-1 = hilang / tidak dikenal)
-    # ================================================================== #
     def _encode(self, X, fitting: bool):
         if hasattr(X, "columns"):
             cols = [X[c].to_numpy() for c in X.columns]
@@ -157,9 +155,7 @@ class C45DecisionTree(BaseModel):
                 encoded[:, j] = col.astype(float)
         return encoded
 
-    # ================================================================== #
     # Training
-    # ================================================================== #
     def fit(self, X, y, sample_weight=None):
         Xe = self._encode(X, fitting=True)
         y = np.asarray(y)
@@ -300,9 +296,7 @@ class C45DecisionTree(BaseModel):
         split_info = _split_info(np.append(branch_w, total_w - W_known))
         return {"kind": "cat", "gain": gain, "split_info": split_info, "categories": [int(c) for c in cats]}
 
-    # ================================================================== #
     # Prediksi
-    # ================================================================== #
     def _leaf_proba(self, node):
         cw = node.class_weights + self.laplace
         return cw / max(cw.sum(), _EPS)
@@ -336,9 +330,7 @@ class C45DecisionTree(BaseModel):
     def predict(self, X) -> np.ndarray:
         return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
 
-    # ================================================================== #
     # Pruning
-    # ================================================================== #
     def _validation_counts(self, Xe, y_idx):
         """Bobot kelas data validasi yang sampai di setiap simpul (missing dibagi proporsional)."""
         counts = {}
@@ -364,7 +356,7 @@ class C45DecisionTree(BaseModel):
 
     def prune_reduced_error(self, X_val, y_val):
         """
-        Reduced Error Pruning PERSIS seperti slide Materi10 hal. 36 (Mitchell 1997, bab 3.7.1):
+        Reduced Error Pruning (Mitchell 1997, bab 3.7.1):
           - setiap simpul keputusan adalah kandidat; memangkas = mengganti subtree dengan daun berisi
             kelas mayoritas (data latih) simpul tersebut;
           - "Do until further pruning is harmful":
@@ -403,9 +395,7 @@ class C45DecisionTree(BaseModel):
         self._assign_ids()
         return self
 
-    # ------------------------------------------------------------------ #
     # Rule Post-Pruning (slide Materi10 hal. 38-39, video DTL-05)
-    # ------------------------------------------------------------------ #
     def to_rules(self):
         """Ubah pohon menjadi himpunan aturan IF-THEN: satu aturan untuk setiap jalur akar -> daun."""
         rules = []
@@ -436,7 +426,7 @@ class C45DecisionTree(BaseModel):
 
     def prune_rules(self, X_val, y_val):
         """
-        Rule Post-Pruning (C4.5) sesuai slide hal. 38:
+        Rule Post-Pruning (C4.5):
           1. pohon sudah ditumbuhkan sampai fit (boleh overfit)            -> fit()
           2. ubah setiap jalur akar->daun menjadi satu aturan                -> to_rules()
           3. generalisasi setiap aturan: hapus prekondisi yang MENAIKKAN estimasi akurasinya
@@ -512,9 +502,7 @@ class C45DecisionTree(BaseModel):
         return ("IF " + " AND ".join(parts) if parts else "IF (selalu)") + \
             f" THEN {self.classes_[rule['class']]}  [akurasi {rule['accuracy']:.3f}, cakupan {rule['coverage']}]"
 
-    # ================================================================== #
     # Utilitas: statistik pohon, export aturan, traversal untuk visualisasi
-    # ================================================================== #
     def _assign_ids(self):
         q, i = deque([self.root_]), 0
         while q:

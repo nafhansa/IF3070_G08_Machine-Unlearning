@@ -2,6 +2,8 @@ from __future__ import annotations
 import numpy as np
 from .base import BaseModel
 
+# Acuan: slide Materi09 KNN (hal. 4-13).
+# Bobot 1/jarak: Cunningham & Delany (2020), k-Nearest Neighbour Classifiers, arXiv:2004.04523, bagian 3.
 class _KNNBase(BaseModel):
     def __init__(self, k: int = 5, metric: str = "euclidean", p: float = 2, weights: str = "uniform", feature_weighting: str | None = None, weighting_power: float = 0.5, batch_size: int = 256):
         self.k = k # number of nearest neighbors
@@ -12,7 +14,6 @@ class _KNNBase(BaseModel):
         self.weighting_power = weighting_power 
         self.batch_size = batch_size # number of query rows to count distances at once
 
-    # -------------------------------------------------------------- #
     @staticmethod
     def _univariate_auc(x: np.ndarray, y01: np.ndarray) -> float: # count AUC for a single feature 
         order = np.argsort(x, kind="mergesort")
