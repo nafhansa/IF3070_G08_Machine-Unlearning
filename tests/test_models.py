@@ -323,3 +323,37 @@ def test_yeo_johnson_mengurangi_kemencengan():
     z = YeoJohnsonTransformer().fit(x).transform(x)
     skew = lambda v: np.nanmean(((v - np.nanmean(v)) / np.nanstd(v)) ** 3)
     assert abs(skew(z)) < abs(skew(x)) and np.isnan(z[3, 0])
+
+
+def test_linreg_huber_lebih_tahan_outlier():
+    X, _ = _toy(d=4)
+    true = np.array([2.0, -1.0, 0.5, 3.0])
+    y = X @ true + np.random.default_rng(1).normal(scale=0.1, size=len(X))
+    y_out = y.copy()
+    y_out[:15] += 60                                           # outlier besar
+    kw = dict(solver="gd", optimizer="adam", lr=0.05, epochs=1500, tol=0)
+    sq = LinearRegression(**kw).fit(X, y_out)
+    hu = LinearRegression(loss_type="huber", huber_delta=1.0, **kw).fit(X, y_out)
+    assert np.linalg.norm(hu.coef_ - true) < np.linalg.norm(sq.coef_ - true)
+    try:
+        LinearRegression(solver="normal", loss_type="huber").fit(X, y)
+        assert False
+    except ValueError:
+        pass
+
+
+def test_knn_loo_tidak_memakai_diri_sendiri():
+    X, y = _toy(n=200, d=4)
+    m = KNNClassifier(k=9, metric="manhattan", weights="distance").fit(X, y)
+    loo = m.loo_predict_proba()
+    assert loo.shape == (200, 2) and np.allclose(loo.sum(1), 1)
+    manual = KNNClassifier(k=9, metric="manhattan", weights="distance").fit(X[1:], y[1:]).predict_proba(X[:1])
+    assert np.allclose(loo[0], manual[0])
+
+
+def test_brier_dan_ece():
+    y = np.array([0, 0, 1, 1])
+    assert M.brier_score(y, y) == 0.0
+    assert abs(M.brier_score(y, np.full(4, 0.5)) - 0.25) < 1e-12
+    assert M.expected_calibration_error(y, y.astype(float)) == 0.0
+    assert M.expected_calibration_error(y, np.full(4, 0.9)) > 0.3
