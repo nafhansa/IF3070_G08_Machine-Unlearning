@@ -20,6 +20,7 @@ Fungsi biaya yang diminimumkan:
       J(theta) = 1/(2n) * sum_i (y_i - theta^T x_i)^2  +  R(w)
       L2: R(w) = alpha/2 * ||w||^2        gradien: alpha * w
       L1: R(w) = alpha * ||w||_1          subgradien: alpha * sign(w)
+      Elastic Net: R(w) = alpha * (r ||w||_1 + (1-r)/2 ||w||^2), r = l1_ratio
 Kesetaraan dengan sklearn: Ridge(alpha=a) <=> alpha_kita = a / n;  Lasso(alpha=a) <=> alpha_kita = a.
 
 Normal equation (untuk L2 / tanpa regularisasi):
@@ -37,13 +38,14 @@ from .optimizers import Optimizer
 class LinearRegression(BaseModel):
     def __init__(self, solver: str = "gd", penalty: str | None = None, alpha: float = 0.0, lr: float = 0.01,
                  epochs: int = 1000, batch_size: int | None = None, optimizer: str = "gd", tol: float = 1e-10,
-                 random_state: int = 42, record_history: bool = False, lr_decay: float = 0.0, verbose: bool = False):
+                 random_state: int = 42, record_history: bool = False, lr_decay: float = 0.0, verbose: bool = False, l1_ratio: float = 0.5):
         """
         Parameter
         ---------
         solver     : 'gd' (gradient descent) atau 'normal' (normal equation, hanya None/L2)
-        penalty    : None, 'l2' (Ridge), atau 'l1' (Lasso)
+        penalty    : None, 'l2' (Ridge), 'l1' (Lasso), atau 'elasticnet' (campuran L1 dan L2)
         alpha      : kekuatan regularisasi
+        l1_ratio   : porsi L1 pada elasticnet (0 = murni L2, 1 = murni L1), diabaikan untuk penalty lain
         lr, epochs : learning rate dan jumlah epoch untuk GD
         batch_size : None = batch GD, k = mini-batch GD
         optimizer  : 'gd', 'momentum', atau 'adam' (lihat optimizers.py)
@@ -62,6 +64,7 @@ class LinearRegression(BaseModel):
         self.lr_decay = lr_decay
         self.record_history = record_history
         self.verbose = verbose
+        self.l1_ratio = l1_ratio
 
     def _reg(self):
         if self.penalty is None or self.alpha == 0:
@@ -70,7 +73,10 @@ class LinearRegression(BaseModel):
             return self.alpha, 0.0
         if self.penalty == "l2":
             return 0.0, self.alpha
-        raise ValueError("penalty harus None, 'l1', atau 'l2'")
+        if self.penalty == "elasticnet":
+            # R(w) = alpha * (r * ||w||_1 + (1 - r)/2 * ||w||^2), sama dengan konvensi sklearn ElasticNet
+            return self.alpha * self.l1_ratio, self.alpha * (1.0 - self.l1_ratio)
+        raise ValueError("penalty harus None, 'l1', 'l2', atau 'elasticnet'")
 
     def loss(self, X, y, theta=None) -> float:
         theta = self.theta_ if theta is None else theta
