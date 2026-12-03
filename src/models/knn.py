@@ -160,6 +160,25 @@ class KNNClassifier(_KNNBase): # KNN for classification: prediction = majority v
     def predict(self, X) -> np.ndarray:
         return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
 
+    def loo_predict_proba(self) -> np.ndarray:
+        # Peluang leave-one-out untuk data latih: tiap baris diprediksi tanpa dirinya sendiri sebagai tetangga.
+        # Murah (tanpa fit ulang per fold), cocok untuk menyetel k atau distance_power dan mencari bobot blend.
+        Xt = self.X_train_
+        n = len(Xt)
+        k = min(self.k, n - 1)
+        proba = np.zeros((n, len(self.classes_)))
+        for start in range(0, n, self.batch_size):
+            D = self._pairwise_distance(Xt[start : start + self.batch_size])
+            rows = np.arange(len(D))
+            D[rows, start + rows] = np.inf                       # keluarkan diri sendiri
+            idx = np.argpartition(D, k - 1, axis=1)[:, :k]
+            d = np.take_along_axis(D, idx, axis=1)
+            w = self._neighbor_weights(d)
+            labels = self.y_encoded_[idx]
+            for c in range(len(self.classes_)):
+                proba[start : start + len(D), c] = (w * (labels == c)).sum(1)
+        return proba / proba.sum(1, keepdims=True)
+
 class KNNRegressor(_KNNBase): # KNN for regression: prediction = weighted average of k neighbors' targets
 
     def predict(self, X) -> np.ndarray:
