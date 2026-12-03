@@ -38,13 +38,16 @@ from .optimizers import Optimizer
 class LinearRegression(BaseModel):
     def __init__(self, solver: str = "gd", penalty: str | None = None, alpha: float = 0.0, lr: float = 0.01,
                  epochs: int = 1000, batch_size: int | None = None, optimizer: str = "gd", tol: float = 1e-10,
-                 random_state: int = 42, record_history: bool = False, lr_decay: float = 0.0, verbose: bool = False, l1_ratio: float = 0.5):
+                 random_state: int = 42, record_history: bool = False, lr_decay: float = 0.0, verbose: bool = False, l1_ratio: float = 0.5,
+                 loss_type: str = "squared", huber_delta: float = 1.0):
         """
         Parameter
         ---------
         solver     : 'gd' (gradient descent) atau 'normal' (normal equation, hanya None/L2)
         penalty    : None, 'l2' (Ridge), 'l1' (Lasso), atau 'elasticnet' (campuran L1 dan L2)
         alpha      : kekuatan regularisasi
+        loss_type  : 'squared' (kuadrat biasa) atau 'huber' (kuadrat untuk residual kecil, linear untuk yang besar)
+        huber_delta: batas residual Huber, dalam satuan target; hanya dipakai jika loss_type='huber'
         l1_ratio   : porsi L1 pada elasticnet (0 = murni L2, 1 = murni L1), diabaikan untuk penalty lain
         lr, epochs : learning rate dan jumlah epoch untuk GD
         batch_size : None = batch GD, k = mini-batch GD
@@ -65,6 +68,8 @@ class LinearRegression(BaseModel):
         self.record_history = record_history
         self.verbose = verbose
         self.l1_ratio = l1_ratio
+        self.loss_type = loss_type
+        self.huber_delta = huber_delta
 
     def _reg(self):
         if self.penalty is None or self.alpha == 0:
@@ -83,7 +88,13 @@ class LinearRegression(BaseModel):
         r = y - (X @ theta[1:] + theta[0])
         l1, l2 = self._reg()
         w = theta[1:]
-        return float((r ** 2).mean() / 2 + l1 * np.abs(w).sum() + 0.5 * l2 * (w ** 2).sum())
+        if self.loss_type == "huber":
+            d = self.huber_delta
+            a = np.abs(r)
+            data = np.where(a <= d, 0.5 * r ** 2, d * (a - 0.5 * d)).mean()
+        else:
+            data = (r ** 2).mean() / 2
+        return float(data + l1 * np.abs(w).sum() + 0.5 * l2 * (w ** 2).sum())
 
     def fit(self, X, y):
         X = np.asarray(X, dtype=float)
@@ -93,6 +104,8 @@ class LinearRegression(BaseModel):
             l1, l2 = self._reg()
             if l1 > 0:
                 raise ValueError("Normal equation tidak tersedia untuk L1; gunakan solver='gd'")
+            if self.loss_type == "huber":
+                raise ValueError("Normal equation tidak tersedia untuk Huber; gunakan solver='gd'")
             Xb = np.hstack([np.ones((n, 1)), X])
             reg = n * l2 * np.eye(d + 1)
             reg[0, 0] = 0.0                       # bias tidak diregularisasi
@@ -114,6 +127,8 @@ class LinearRegression(BaseModel):
                 for start in range(0, n, bs):
                     b = order[start : start + bs]
                     err = X[b] @ theta[1:] + theta[0] - y[b]       # (prediksi - target)
+                    if self.loss_type == "huber":
+                        err = np.clip(err, -self.huber_delta, self.huber_delta)   # turunan Huber = residual yang dipotong
                     grad = np.empty_like(theta)
                     grad[0] = err.mean()                            # bias tidak diregularisasi
                     grad[1:] = X[b].T @ err / len(b) + l1 * np.sign(theta[1:]) + l2 * theta[1:]
