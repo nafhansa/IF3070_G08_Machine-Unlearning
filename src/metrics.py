@@ -222,3 +222,22 @@ def best_blend_weight(y_true, score_a, score_b, grid=None):
     aucs = [roc_auc(y_true, rank_average([score_a, score_b], [w, 1 - w])) for w in grid]
     i = int(np.argmax(aucs))
     return float(grid[i]), float(aucs[i])
+
+
+def brier_score(y_true, y_prob):
+    # Rata-rata (p - y)^2. Makin kecil makin baik; berbeda dari AUC, ikut menilai kalibrasi probabilitas.
+    y = np.asarray(y_true, dtype=float)
+    return float(np.mean((np.asarray(y_prob, dtype=float) - y) ** 2))
+
+
+def expected_calibration_error(y_true, y_prob, n_bins=10):
+    # Selisih rata-rata |frekuensi positif - rata-rata prediksi| per bin peluang, dibobot jumlah data tiap bin.
+    y = np.asarray(y_true, dtype=float)
+    p = np.asarray(y_prob, dtype=float)
+    bins = np.minimum((p * n_bins).astype(int), n_bins - 1)
+    ece = 0.0
+    for b in range(n_bins):
+        m = bins == b
+        if m.any():
+            ece += m.mean() * abs(y[m].mean() - p[m].mean())
+    return float(ece)
