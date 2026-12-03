@@ -30,11 +30,18 @@ class NaiveBayes(BaseModel):
         max_categories=15,
         alpha=1.0,
         var_smoothing=1e-9,
+        alpha_per_feature=None,
     ):
         self.categorical_features = categorical_features
         self.max_categories = max_categories
         self.alpha = alpha
         self.var_smoothing = var_smoothing
+        self.alpha_per_feature = alpha_per_feature  # {nama/indeks kolom: alpha}, sisanya pakai alpha umum
+
+    def _alpha_for(self, name):
+        if self.alpha_per_feature and name in self.alpha_per_feature:
+            return self.alpha_per_feature[name]
+        return self.alpha
 
     def _to_columns(self, X):
         # Bisa menerima DataFrame tanpa mengimpor pandas.
@@ -112,6 +119,10 @@ class NaiveBayes(BaseModel):
 
         if not np.isfinite(self.var_smoothing) or self.var_smoothing <= 0:
             raise ValueError("var_smoothing harus lebih dari nol")
+
+        for value in (self.alpha_per_feature or {}).values():
+            if not np.isfinite(value) or value < 0:
+                raise ValueError("alpha_per_feature harus bernilai nonnegatif")
 
         if self.max_categories < 1:
             raise ValueError("max_categories minimal 1")
@@ -195,14 +206,15 @@ class NaiveBayes(BaseModel):
                             f"Fitur {names[j]} kosong pada kelas {label}"
                         )
 
+                    alpha_j = self._alpha_for(names[j])
                     denominator = (
-                        len(class_values) + self.alpha * len(categories)
+                        len(class_values) + alpha_j * len(categories)
                     )
 
                     for k, value in enumerate(categories):
                         count = np.sum(class_values == value)
                         probability = (
-                            count + self.alpha
+                            count + alpha_j
                         ) / denominator
 
                         # alpha=0 tetap boleh, sesuai contoh pada slide.
