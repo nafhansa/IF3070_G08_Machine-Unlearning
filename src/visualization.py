@@ -252,3 +252,23 @@ def plot_feature_weights(names, weights: dict, top_n: int = 15, path=None):
     if path:
         fig.savefig(path, dpi=130)
     return fig
+
+
+def plot_reliability(y_true, probs: dict, n_bins: int = 10, path=None):
+    """Diagram reliabilitas: titik di garis putus-putus = probabilitas terkalibrasi."""
+    y = np.asarray(y_true, float)
+    fig, ax = plt.subplots(figsize=(5, 5))
+    ax.plot([0, 1], [0, 1], "k--", lw=1, label="sempurna")
+    for name, p in probs.items():
+        p = np.asarray(p, float)
+        bins = np.minimum((p * n_bins).astype(int), n_bins - 1)
+        xs = [p[bins == b].mean() for b in range(n_bins) if (bins == b).any()]
+        ys = [y[bins == b].mean() for b in range(n_bins) if (bins == b).any()]
+        ax.plot(xs, ys, marker="o", label=name)
+    ax.set_xlabel("peluang prediksi")
+    ax.set_ylabel("frekuensi positif")
+    ax.legend()
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=130)
+    return fig
