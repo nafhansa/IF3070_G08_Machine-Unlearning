@@ -263,6 +263,7 @@ class PlayerPreprocessor:
     3. Missing numerik: imputasi berbasis prediksi (slide Materi08 hal. 73, cara no. 6) memakai
        LinearRegression from scratch (normal equation) dari kolom-kolom yang selalu lengkap.
        Contoh: kiper_refleks hilang ditebak dari atribut kiper lain (R^2 ~ 0.96).
+       Pengecualian: kolom uang tidak ditebak model, nilai kosongnya diisi median data latih.
     4. Missing posisi_utama: ditebak dari atribut teknis. position_model='knn' (KNN from scratch dari slide
        Materi09, peluang = proporsi suara tetangga) atau 'softmax' (default; di luar slide: logistic
        regression multikelas). Dipilih lewat CV: KNN RMSE 0.4376 vs softmax 0.4248. soft_position=True: kolom posisi diisi PELUANG tiap posisi
@@ -276,7 +277,9 @@ class PlayerPreprocessor:
 
     def __init__(self, interactions: bool = True, interaction_cols: str = "attributes", soft_position: bool = True,
                  impute_numeric: str = "regression", position_model: str = "softmax", position_k: int = 25,
-                 position_epochs: int = 500):
+                 position_epochs: int = 500, zero_as_missing: bool = True, extra_features: str | None = 'small'):
+        self.zero_as_missing = zero_as_missing   # nilai_pasar / gaji = 0 dianggap data kosong
+        self.extra_features = extra_features     # fitur tambahan (lihat _extra), None = tidak dipakai
         self.interactions = interactions
         self.interaction_cols = interaction_cols
         self.soft_position = soft_position
@@ -288,6 +291,9 @@ class PlayerPreprocessor:
     def _clean(self, df):
         df = df.copy()
         df["level_liga"] = df["level_liga"].round()
+        if self.zero_as_missing:
+            # Data error: pemain profesional tidak mungkin bernilai pasar / bergaji 0 -> dianggap kosong (Materi08)
+            df[["nilai_pasar", "gaji"]] = df[["nilai_pasar", "gaji"]].replace(0, np.nan)
         for c in MONEY_COLS:
             df[c] = np.log1p(df[c])
         return df
@@ -306,6 +312,10 @@ class PlayerPreprocessor:
             self.base_scaler_ = StandardScaler().fit(base)
             Zb = self.base_scaler_.transform(base)
             for c in self.missing_numeric_:
+                # Kolom uang TIDAK ditebak model (QnA: dilarang memakai estimator bantu untuk nilai pasar);
+                # nilai kosongnya diisi median data latih lewat fillna di _impute_numeric.
+                if c in MONEY_COLS:
+                    continue
                 known = df[c].notna().to_numpy()
                 self.imputers_[c] = LinearRegression(solver="normal").fit(Zb[known], df.loc[known, c].to_numpy())
         df = self._impute_numeric(df)
@@ -350,6 +360,24 @@ class PlayerPreprocessor:
         P[known] = one_hot(df.loc[known, "posisi_utama"].to_numpy(), self.positions_)
         return P
 
+    def _extra(self, df):
+        """Fitur tambahan untuk Linear Regression (attribute construction, Materi08):
+        - perkalian antar-fitur profil (termasuk kuadratnya) agar model linear bisa menangkap hubungan melengkung,
+        - fitur ambang max(0, x - c) (piecewise linear / hinge; T. Hastie, R. Tibshirani, J. Friedman,
+          "The Elements of Statistical Learning", Springer 2009, bab 5.2) untuk potensi, nilai pasar, dan gaji."""
+        V = ["nilai_pasar", "gaji", "klausul_pelepasan", "usia", "potensi"]
+        A = df[V].to_numpy(float)
+        E, names = [], []
+        for i in range(len(V)):
+            for j in range(i, len(V)):
+                E.append(A[:, i] * A[:, j]); names.append(f"{V[i]}*{V[j]}")
+        knots = {"potensi": np.arange(56, 90, 5), "nilai_pasar": np.arange(11, 18, 1.0), "gaji": np.arange(6.5, 12, 1.0)}
+        for c, ks in knots.items():
+            x = df[c].to_numpy(float)
+            for k in ks:
+                E.append(np.maximum(0, x - k)); names.append(f"max(0,{c}-{k:g})")
+        return E, names
+
     def _matrix(self, df) -> np.ndarray:
         names = list(self.numeric_)
         blocks = [df[self.numeric_].to_numpy(float)]
@@ -367,6 +395,10 @@ class PlayerPreprocessor:
             for k, p in enumerate(self.positions_):
                 blocks.append(A * P[:, [k]])
                 names += [f"{c}*{p}" for c in cols]
+        if self.extra_features:
+            E, en = self._extra(df)
+            blocks += [e[:, None] for e in E]
+            names += en
         self.feature_names_ = names
         return np.hstack(blocks)
 

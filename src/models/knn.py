@@ -5,7 +5,7 @@ from .base import BaseModel
 # Acuan: slide Materi09 KNN (hal. 4-13).
 # Bobot 1/jarak: Cunningham & Delany (2020), k-Nearest Neighbour Classifiers, arXiv:2004.04523, bagian 3.
 class _KNNBase(BaseModel):
-    def __init__(self, k: int = 5, metric: str = "euclidean", p: float = 2, weights: str = "uniform", feature_weighting: str | None = None, weighting_power: float = 0.5, batch_size: int = 256):
+    def __init__(self, k: int = 5, metric: str = "euclidean", p: float = 2, weights: str = "uniform", feature_weighting: str | None = None, weighting_power: float = 0.5, batch_size: int = 256, distance_power: float = 1.0):
         self.k = k # number of nearest neighbors
         self.metric = metric # distance metric
         self.p = p
@@ -13,6 +13,7 @@ class _KNNBase(BaseModel):
         self.feature_weighting = feature_weighting # feature weighting method
         self.weighting_power = weighting_power 
         self.batch_size = batch_size # number of query rows to count distances at once
+        self.distance_power = distance_power # pangkat bobot jarak tetangga (1 = 1/d biasa)
 
     @staticmethod
     def _univariate_auc(x: np.ndarray, y01: np.ndarray) -> float: # count AUC for a single feature 
@@ -75,7 +76,13 @@ class _KNNBase(BaseModel):
     def _neighbor_weights(self, dist: np.ndarray) -> np.ndarray: # return weights for each neighbor based on distance
         if self.weights == "uniform":
             return np.ones_like(dist)
-        return 1.0 / np.maximum(dist, 1e-12) # avoid division by zero for zero distances
+        d = np.maximum(dist, 1e-12) # avoid division by zero for zero distances
+        if self.distance_power == 1:
+            return 1.0 / d
+        # Bobot 1/d^p, inverse distance weighting: D. Shepard, "A two-dimensional interpolation function for
+        # irregularly-spaced data", Proc. ACM National Conference, 1968. Makin besar p, tetangga terdekat makin menentukan.
+        # Dibagi jarak tetangga terdekat agar angkanya tidak meledak; skala per baris tidak mengubah peluang.
+        return (d.min(axis=1, keepdims=True) / d) ** self.distance_power
 
 class KNNClassifier(_KNNBase): # KNN for classification: prediction = majority vote (weighted) of k neighbors
 
