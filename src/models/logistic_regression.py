@@ -46,7 +46,7 @@ class LogisticRegression(BaseModel):
     def __init__(self, penalty: str | None = None, alpha: float = 0.0, l1_ratio: float = 0.5,
                  lr: float = 0.1, epochs: int = 200, batch_size: int | None = None, optimizer: str = "gd",
                  tol: float = 1e-7, class_weight=None, random_state: int = 42, record_history: bool = False, lr_decay: float = 0.0,
-                 verbose: bool = False):
+                 verbose: bool = False, validation_fraction: float = 0.0, n_iter_no_change: int = 10):
         """
         Parameter
         ---------
@@ -61,6 +61,8 @@ class LogisticRegression(BaseModel):
         tol          : berhenti jika perubahan loss antar epoch < tol
         class_weight : None, 'balanced', atau dict {kelas: bobot}
         record_history : simpan lintasan parameter tiap update (untuk video kontur)
+        validation_fraction : > 0 -> sisihkan porsi data untuk early stopping (0 = nonaktif)
+        n_iter_no_change    : berhenti jika loss validasi tidak membaik selama n epoch; parameter terbaik dipulihkan
         """
         self.penalty = penalty
         self.alpha = alpha
@@ -75,6 +77,8 @@ class LogisticRegression(BaseModel):
         self.lr_decay = lr_decay
         self.record_history = record_history
         self.verbose = verbose
+        self.validation_fraction = validation_fraction
+        self.n_iter_no_change = n_iter_no_change
 
     def _reg_strengths(self):
         """Kembalikan (koefisien L1, koefisien L2) sesuai jenis penalty."""
@@ -115,8 +119,15 @@ class LogisticRegression(BaseModel):
         if len(self.classes_) != 2:
             raise ValueError("Implementasi ini untuk klasifikasi biner")
         y = (y_raw == self.classes_[1]).astype(float)
-        n, d = X.shape
         sw_all = self._sample_weights(y.astype(int))
+        X_val = y_val = sw_val = None
+        if self.validation_fraction > 0:
+            perm = np.random.default_rng(self.random_state + 1).permutation(len(X))   # rng terpisah agar urutan batch tidak berubah
+            n_val = max(1, int(round(len(X) * self.validation_fraction)))
+            vi, ti = perm[:n_val], perm[n_val:]
+            X_val, y_val, sw_val = X[vi], y[vi], sw_all[vi]
+            X, y, sw_all = X[ti], y[ti], sw_all[ti]
+        n, d = X.shape
         theta = np.zeros(d + 1)                 # [b0, w1..wd], inisialisasi 0 seperti slide
         opt = Optimizer(self.optimizer, lr=self.lr, lr_decay=self.lr_decay)
         rng = np.random.default_rng(self.random_state)
@@ -124,6 +135,7 @@ class LogisticRegression(BaseModel):
         bs = n if self.batch_size is None else int(self.batch_size)
         self.loss_history_, self.history_ = [], [theta.copy()] if self.record_history else []
         prev = np.inf
+        best_val, best_theta, bad = np.inf, None, 0
         for epoch in range(self.epochs):
             order = rng.permutation(n) if bs < n else np.arange(n)   # data diacak tiap epoch (stochastic)
             for start in range(0, n, bs):
@@ -141,9 +153,19 @@ class LogisticRegression(BaseModel):
             self.loss_history_.append(cur)
             if self.verbose and (epoch % 50 == 0):
                 print(f"epoch {epoch:4d}  loss={cur:.6f}")
+            if X_val is not None:
+                val = self.loss(X_val, y_val, theta, sw_val)
+                if val < best_val - 1e-12:
+                    best_val, best_theta, bad = val, theta.copy(), 0
+                else:
+                    bad += 1
+                    if bad >= self.n_iter_no_change:
+                        break
             if abs(prev - cur) < self.tol:
                 break
             prev = cur
+        if best_theta is not None:
+            theta = best_theta
         self.theta_ = theta
         self.intercept_ = theta[0]
         self.coef_ = theta[1:]
