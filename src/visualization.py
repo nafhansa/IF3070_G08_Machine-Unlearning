@@ -232,3 +232,23 @@ def plot_residuals(y_true, preds: dict, path=None):
     if path:
         fig.savefig(path, dpi=130)
     return fig
+
+
+def plot_feature_weights(names, weights: dict, top_n: int = 15, path=None):
+    """weights: {'AUC': w1, 'NCA': w2}. Tiap vektor dinormalkan ke jumlah 1, urut dari bobot terbesar metode pertama."""
+    names = np.asarray(names)
+    mats = {k: np.asarray(v, float) / np.sum(v) for k, v in weights.items()}
+    first = next(iter(mats.values()))
+    top = np.argsort(first)[::-1][:top_n][::-1]
+    fig, ax = plt.subplots(figsize=(8, 0.35 * top_n + 1.5))
+    h = 0.8 / len(mats)
+    for i, (label, w) in enumerate(mats.items()):
+        ax.barh(np.arange(len(top)) + i * h, w[top], height=h, label=label)
+    ax.set_yticks(np.arange(len(top)) + 0.4 - h / 2)
+    ax.set_yticklabels(names[top])
+    ax.set_xlabel("bobot relatif")
+    ax.legend()
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=130)
+    return fig
