@@ -251,3 +251,75 @@ if __name__ == "__main__":
         t()
         print(f"OK  {t.__name__}")
     print(f"\nSemua {len(tests)} test lulus.")
+
+
+def test_rank_average_dan_blend():
+    rng = np.random.default_rng(3)
+    y = rng.integers(0, 2, 400)
+    a = y + rng.normal(scale=1.0, size=400)
+    b = y + rng.normal(scale=1.0, size=400)
+    r = M.rank_average([a, b])
+    assert r.min() >= 0 and r.max() <= 1
+    assert M.roc_auc(y, r) >= min(M.roc_auc(y, a), M.roc_auc(y, b))
+    w, auc = M.best_blend_weight(y, a, b)
+    assert 0 <= w <= 1 and auc >= M.roc_auc(y, r) - 1e-12
+
+
+def test_optimizer_baru_menurunkan_loss():
+    from src.models import Optimizer
+    for name in ("nesterov", "rmsprop"):
+        opt, theta = Optimizer(name, lr=0.05), np.array([3.0, -2.0])
+        for _ in range(300):
+            theta = opt.step(theta, 2 * theta)       # gradien dari f = ||theta||^2
+        assert np.linalg.norm(theta) < 0.5, name
+
+
+def test_logreg_early_stopping():
+    X, y = _toy(n=80, d=40, seed=5)            # fitur banyak, data sedikit -> mudah overfit
+    full = LogisticRegression(lr=0.5, epochs=500, tol=0).fit(X, y)
+    es = LogisticRegression(lr=0.5, epochs=500, tol=0, validation_fraction=0.3, n_iter_no_change=5).fit(X, y)
+    assert es.n_epochs_ < full.n_epochs_
+    assert es.predict_proba(X).shape == (len(X), 2)
+
+
+def test_knn_nca_dan_default_tidak_berubah():
+    X, y = _toy(n=300, d=5)
+    base = KNNClassifier(k=15, metric="manhattan", feature_weighting="auc").fit(X, y)
+    nca = KNNClassifier(k=15, metric="manhattan", feature_weighting="nca", nca_steps=5, nca_samples=150).fit(X, y)
+    assert (nca.feature_weights_ > 0).all() and nca.feature_weights_.shape == (5,)
+    assert nca.nca_history_[-1] >= nca.nca_history_[0] - 1e-9
+    assert M.roc_auc(y, nca.predict_proba(X)[:, 1]) > 0.6
+    assert base.predict_proba(X).shape == (300, 2)
+
+
+def test_linreg_elasticnet_ujung_ratio_sama_dengan_l1_dan_l2():
+    X, _ = _toy(d=8)
+    y = X @ np.arange(1, 9) + np.random.default_rng(0).normal(size=len(X))
+    kw = dict(solver="gd", optimizer="adam", lr=0.05, epochs=800, tol=0, alpha=0.1)
+    l1 = LinearRegression(penalty="l1", **kw).fit(X, y)
+    l2 = LinearRegression(penalty="l2", **kw).fit(X, y)
+    assert np.allclose(LinearRegression(penalty="elasticnet", l1_ratio=1.0, **kw).fit(X, y).coef_, l1.coef_)
+    assert np.allclose(LinearRegression(penalty="elasticnet", l1_ratio=0.0, **kw).fit(X, y).coef_, l2.coef_)
+    try:
+        LinearRegression(solver="normal", penalty="elasticnet", alpha=0.1).fit(X, y)
+        assert False
+    except ValueError:
+        pass
+
+
+def test_naive_bayes_alpha_per_feature():
+    X = PLAY_TENNIS.drop(columns="play")
+    y = PLAY_TENNIS["play"].to_numpy()
+    p_all = NaiveBayes(alpha=1.0).fit(X, y).predict_proba(X)
+    p_same = NaiveBayes(alpha=1.0, alpha_per_feature={"outlook": 1.0}).fit(X, y).predict_proba(X)
+    p_diff = NaiveBayes(alpha=1.0, alpha_per_feature={"outlook": 5.0}).fit(X, y).predict_proba(X)
+    assert np.allclose(p_all, p_same) and not np.allclose(p_all, p_diff)
+
+
+def test_yeo_johnson_mengurangi_kemencengan():
+    from src.preprocessing import YeoJohnsonTransformer
+    x = np.random.default_rng(0).lognormal(size=(500, 1))
+    x[3, 0] = np.nan
+    z = YeoJohnsonTransformer().fit(x).transform(x)
+    skew = lambda v: np.nanmean(((v - np.nanmean(v)) / np.nanstd(v)) ** 3)
+    assert abs(skew(z)) < abs(skew(x)) and np.isnan(z[3, 0])
