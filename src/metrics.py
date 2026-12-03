@@ -197,3 +197,28 @@ def stratified_kfold_indices(y, n_splits=5, seed=42):
             raise ValueError("Ada fold validasi kosong")
         result.append((train_idx, val_idx))
     return result
+
+
+def rank_scores(scores):
+    # Ubah skor jadi rank 0..1 (rank rata-rata untuk nilai seri). AUC hanya bergantung pada urutan.
+    s = np.asarray(scores, dtype=float)
+    order = np.argsort(s, kind="mergesort")
+    ranks = np.empty(len(s))
+    _, start, counts = np.unique(s[order], return_index=True, return_counts=True)
+    ranks[order] = np.repeat(start + (counts - 1) / 2.0, counts)
+    return ranks / max(len(s) - 1, 1)
+
+
+def rank_average(preds, weights=None):
+    # Rata-rata berbobot dari rank tiap model, dipakai untuk blending ketika metriknya AUC.
+    preds = [rank_scores(p) for p in preds]
+    w = np.ones(len(preds)) if weights is None else np.asarray(weights, dtype=float)
+    return sum(wi * p for wi, p in zip(w, preds)) / w.sum()
+
+
+def best_blend_weight(y_true, score_a, score_b, grid=None):
+    # Cari bobot model A (model B = 1 - bobot) yang memberi AUC terbaik pada prediksi out-of-fold.
+    grid = np.linspace(0, 1, 21) if grid is None else grid
+    aucs = [roc_auc(y_true, rank_average([score_a, score_b], [w, 1 - w])) for w in grid]
+    i = int(np.argmax(aucs))
+    return float(grid[i]), float(aucs[i])
