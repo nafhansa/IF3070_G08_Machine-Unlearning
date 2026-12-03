@@ -13,8 +13,8 @@ Setiap model dibandingkan dengan scikit-learn, bisa di-*save*/*load*, dan dipaka
 
 | Task        | Model submisi                                        | CV                 | Model pesaing                                             |
 | ----------- | ---------------------------------------------------- | ------------------ | --------------------------------------------------------- |
-| Klasifikasi | KNN (k=21, Manhattan, bobot jarak + bobot fitur AUC) | **ROC-AUC 0.9876** | LogReg Elastic Net 0.9871 · C4.5 0.97 · Naive Bayes 0.965 |
-| Regresi     | Linear Regression GD-Adam + interaksi atribut×posisi | **RMSE 0.425**     | tanpa interaksi 1.28 · KNN Regressor 2.07                 |
+| Klasifikasi | KNN (k=91, Manhattan, bobot jarak pangkat 8 + bobot fitur AUC) | **ROC-AUC 0.9910** | LogReg Elastic Net 0.9871 · C4.5 0.97 · Naive Bayes 0.965 |
+| Regresi     | Linear Regression GD-Adam + interaksi atribut×posisi | **RMSE 0.421**     | tanpa interaksi 1.18 · KNN Regressor 1.64                 |
 
 Bonus yang sudah diimplementasikan:
 * gambar pohon top-N
@@ -58,15 +58,15 @@ Seed tetap (42), KNN/C4.5 deterministik, dan Linear Regression final memakai ful
 
 | File                                            | MD5                                |
 | ----------------------------------------------- | ---------------------------------- |
-| `output/submissions/submission_klasifikasi.csv` | `0d3f22aca92688997b3b6e3219e1e6eb` |
-| `output/submissions/submission_regresi.csv`     | `a36e9c9a2a421952a36ae187dacb4a1c` |
+| `output/submissions/submission_klasifikasi.csv` | `c914a8b2147a89cb7754e43711582156` |
+| `output/submissions/submission_regresi.csv`     | `ffcc302dedf6d53549c59ddfa187c85d` |
 
 ### Riwayat submisi Kaggle
 
 | Tanggal             | Task        | File (MD5)  | CV          | Public LB | Final? |
 | ------------------- | ----------- | ----------- | ----------- | --------- | ------ |
-| *(isi saat submit)* | Klasifikasi | `0d3f22ac…` | AUC 0.9876  |           |        |
-| *(isi saat submit)* | Regresi     | `a36e9c9a…` | RMSE 0.4248 |           |        |
+| 3 Des 2026          | Klasifikasi | `c914a8b2…` | AUC 0.9910  | 0.99148   | Ya     |
+| 3 Des 2026          | Regresi     | `ffcc302d…` | RMSE 0.4210 | 0.40711   | Ya     |
 
 ## Pembagian tugas
 
