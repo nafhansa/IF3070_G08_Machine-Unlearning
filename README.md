@@ -68,6 +68,23 @@ Seed tetap (42), KNN/C4.5 deterministik, dan Linear Regression final memakai ful
 | 3 Des 2026          | Klasifikasi | `c914a8b2…` | AUC 0.9910  | 0.99148   | Ya     |
 | 3 Des 2026          | Regresi     | `ffcc302d…` | RMSE 0.4210 | 0.40711   | Ya     |
 
+## Opsi eksperimen
+
+Semua opsi di bawah ini mati secara default, jadi submisi dan MD5 di atas tidak berubah. Belum ada yang terbukti menaikkan CV, jadi model final tetap yang tertulis di tabel hasil.
+
+| Opsi | Di mana | Catatan |
+| ---- | ------- | ------- |
+| `feature_weighting='nca'` | `KNNClassifier` | Bobot fitur dipelajari (NCA diagonal L1), start dari bobot AUC. Uji awal 5-fold: AUC 0.99093 vs 0.99083, tapi fit sekitar 9x lebih lambat |
+| `loo_predict_proba()` | `KNNClassifier` | Peluang leave-one-out data latih, tanpa fit ulang per fold |
+| `penalty='elasticnet'`, `l1_ratio` | `LinearRegression` | Campuran L1 dan L2 |
+| `loss_type='huber'`, `huber_delta` | `LinearRegression` | Residual besar dihitung linear, hanya untuk `solver='gd'` |
+| `optimizer='nesterov'` / `'rmsprop'` | `Optimizer` | Pembanding Adam |
+| `validation_fraction`, `n_iter_no_change` | `LogisticRegression` | Early stopping |
+| `alpha_per_feature` | `NaiveBayes` | Smoothing Laplace per kolom |
+| `YeoJohnsonTransformer` | `preprocessing.py` | Alternatif `log(1+x)` untuk fitur condong |
+| `rank_average`, `best_blend_weight` | `metrics.py` | Blending berbasis rank untuk AUC |
+| `brier_score`, `expected_calibration_error` | `metrics.py` | Menilai kalibrasi, bukan urutan |
+
 ## Pembagian tugas
 
 | Nama                | NIM      | Tugas                                                                                       |
