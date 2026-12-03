@@ -49,6 +49,28 @@ class MinMaxScaler: # normalize min-max in form of [0, 1]: x' = (x - min) / (max
         return (np.asarray(X, float) - self.min_) / self.range_
 
 
+class YeoJohnsonTransformer: # power transform untuk fitur condong; lambda tiap kolom dicari dengan MLE (Yeo & Johnson, 2000)
+
+    def fit(self, X):
+        from scipy.stats import yeojohnson
+        X = np.asarray(X, float)
+        self.lambdas_ = np.ones(X.shape[1])
+        for j in range(X.shape[1]):
+            col = X[~np.isnan(X[:, j]), j]
+            if len(col) > 2 and col.std() > 1e-12:
+                self.lambdas_[j] = yeojohnson(col)[1]
+        return self
+
+    def transform(self, X):
+        from scipy.stats import yeojohnson
+        X = np.asarray(X, float)
+        out = X.copy()
+        for j in range(X.shape[1]):
+            ok = ~np.isnan(X[:, j])
+            out[ok, j] = yeojohnson(X[ok, j], lmbda=self.lambdas_[j])
+        return out
+
+
 # https://scikit-learn.org/stable/modules/preprocessing.html#quantile-transformer
 class QuantileScaler: # change each feature into its quantile rank (0..1), optionally mapped to normal distribution
 
